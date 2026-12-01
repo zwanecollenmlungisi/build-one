@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Viewport Accounting | Pro Suite</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Supabase CDN -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
     <style>
@@ -131,7 +132,6 @@
                 <!-- VIEW: INVOICING, QUOTES & BILLS -->
                 <div id="view-invoicing" class="app-view hidden">
                     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                        <!-- Invoices -->
                         <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
                             <h3 class="font-bold text-slate-800 mb-4 border-b pb-2">Client Invoices</h3>
                             <form id="invoice-form" class="grid grid-cols-2 gap-2 mb-4">
@@ -141,7 +141,6 @@
                             </form>
                             <ul id="invoice-list" class="space-y-2 text-sm max-h-64 overflow-y-auto"></ul>
                         </div>
-                        <!-- Bills -->
                         <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
                             <h3 class="font-bold text-slate-800 mb-4 border-b pb-2">Supplier Bills (Debtors)</h3>
                             <form id="bill-form" class="grid grid-cols-2 gap-2 mb-4">
@@ -210,14 +209,12 @@
                         </div>
                         
                         <div class="grid grid-cols-2 gap-8">
-                            <!-- Income Statement -->
                             <div>
                                 <h3 class="font-bold text-lg border-b-2 border-slate-800 pb-1 mb-2">Income Statement</h3>
                                 <div class="flex justify-between text-sm py-1"><span>Revenue</span><span id="fs-rev">R 0.00</span></div>
                                 <div class="flex justify-between text-sm py-1"><span>Expenses</span><span id="fs-exp">R 0.00</span></div>
                                 <div class="flex justify-between font-bold text-sm border-t border-slate-400 pt-1 mt-1"><span>Net Profit</span><span id="fs-net">R 0.00</span></div>
                             </div>
-                            <!-- Balance Sheet -->
                             <div>
                                 <h3 class="font-bold text-lg border-b-2 border-slate-800 pb-1 mb-2">Balance Sheet</h3>
                                 <div class="flex justify-between text-sm py-1"><span>Total Assets (Cash)</span><span id="bs-assets">R 0.00</span></div>
@@ -253,7 +250,6 @@
                 <!-- VIEW: TAX & COMPLIANCE -->
                 <div id="view-tax" class="app-view hidden">
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        <!-- VAT201 -->
                         <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
                             <h3 class="font-bold text-slate-800 mb-4 border-b pb-2">VAT201 Summary (Est)</h3>
                             <div class="space-y-2 text-sm">
@@ -262,7 +258,6 @@
                                 <div class="flex justify-between font-bold border-t pt-2 mt-2"><span>Net VAT Payable</span><span id="vat-net">R 0.00</span></div>
                             </div>
                         </div>
-                        <!-- EMP201 -->
                         <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
                             <h3 class="font-bold text-slate-800 mb-4 border-b pb-2">EMP201 Summary (Payroll)</h3>
                             <div class="space-y-2 text-sm">
@@ -271,7 +266,6 @@
                                 <div class="flex justify-between"><span>Total SDL (1%)</span><span id="emp-sdl">R 0.00</span></div>
                             </div>
                         </div>
-                        <!-- SBC Tax Estimate -->
                         <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 md:col-span-2">
                             <h3 class="font-bold text-slate-800 mb-4 border-b pb-2">Small Business Corporation (SBC) Tax Estimator</h3>
                             <p class="text-xs text-slate-500 mb-4">Estimates normal tax based on YTD Net Profit using 2024/2025 SBC sliding scale.</p>
@@ -339,7 +333,9 @@
         // --- INIT ---
         const SUPABASE_URL = 'https://maqcalckhcancgbwqzhh.supabase.co';
         const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1hcWNhbGNraGNhbmNnYndxemhoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTMxOTUzNzEsImV4cCI6MjEwODc3MTM3MX0.UhmmB3QOf4BS-SZ3hskA9cZtkkEQQsT7p9Kr1wowWAA'; // PASTE KEY
-        const supabase = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+        
+        // FIX: Renamed the variable to 'supabaseClient' to avoid the global name collision
+        const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
         let appState = {
             company: { name: 'My Business', regNo: '', vatNo: '', vatRate: 15, ncrNo: '', fspNo: '' },
@@ -362,11 +358,14 @@
             e.preventDefault();
             const email = document.getElementById('login-email').value;
             const password = document.getElementById('login-password').value;
-            let { error } = await supabase.auth.signInWithPassword({ email, password });
+            
+            // FIX: Changed 'supabase' to 'supabaseClient'
+            let { error } = await supabaseClient.auth.signInWithPassword({ email, password });
             if (error) alert(error.message);
         });
 
-        document.getElementById('logout-btn').addEventListener('click', () => supabase.auth.signOut());
+        // FIX: Changed 'supabase' to 'supabaseClient'
+        document.getElementById('logout-btn').addEventListener('click', () => supabaseClient.auth.signOut());
 
         // --- NAVIGATION ---
         function switchView(viewName) {
@@ -377,7 +376,6 @@
             if (activeNav) activeNav.classList.add('active');
             pageTitle.textContent = activeNav ? activeNav.textContent : 'Dashboard';
             
-            // Render functions for each view
             if (viewName === 'dashboard') renderDashboard();
             if (viewName === 'transactions') renderTransactions();
             if (viewName === 'invoicing') renderInvoicing();
@@ -393,11 +391,12 @@
         // --- DATA SYNC ---
         async function loadState() {
             syncStatus.textContent = 'Syncing...';
-            const { data, error } = await supabase.from('workspaces').select('*').eq('owner_id', currentUser.id).single();
+            
+            // FIX: Changed 'supabase' to 'supabaseClient'
+            const { data, error } = await supabaseClient.from('workspaces').select('*').eq('owner_id', currentUser.id).single();
             if (data) {
                 workspaceId = data.id;
                 if (data.data) {
-                    // Merge safe to avoid breaking if new arrays are added
                     appState = { 
                         ...appState, ...data.data,
                         company: { ...appState.company, ...(data.data.company || {}) },
@@ -412,7 +411,8 @@
                 }
                 document.getElementById('company-name-display').textContent = appState.company.name;
             } else if (error && error.code === 'PGRST116') {
-                const { data: newWs } = await supabase.from('workspaces').insert([{ owner_id: currentUser.id, data: appState }]).select().single();
+                // FIX: Changed 'supabase' to 'supabaseClient'
+                const { data: newWs } = await supabaseClient.from('workspaces').insert([{ owner_id: currentUser.id, data: appState }]).select().single();
                 if (newWs) workspaceId = newWs.id;
             }
             syncStatus.textContent = 'Saved';
@@ -421,11 +421,14 @@
         async function saveState() {
             if (!workspaceId) return;
             syncStatus.textContent = 'Saving...';
-            await supabase.from('workspaces').update({ data: appState }).eq('id', workspaceId);
+            
+            // FIX: Changed 'supabase' to 'supabaseClient'
+            await supabaseClient.from('workspaces').update({ data: appState }).eq('id', workspaceId);
             syncStatus.textContent = 'Saved';
         }
 
-        supabase.auth.onAuthStateChange(async (event, session) => {
+        // FIX: Changed 'supabase' to 'supabaseClient'
+        supabaseClient.auth.onAuthStateChange(async (event, session) => {
             if (session) {
                 currentUser = session.user;
                 authScreen.classList.add('hidden'); appScreen.classList.remove('hidden');
@@ -480,7 +483,7 @@
 
         // --- RENDER: PAYROLL ---
         function calcPayroll(gross) {
-            const paye = gross * 0.18; // Simplified Estimate
+            const paye = gross * 0.18; 
             const uif = gross * 0.01;
             return { paye, uif, net: gross - paye - uif, sdl: gross * 0.01 };
         }
@@ -509,7 +512,7 @@
             document.getElementById('fs-exp').textContent = `R ${exp.toFixed(2)}`;
             document.getElementById('fs-net').textContent = `R ${net.toFixed(2)}`;
             
-            const cash = net; // Simple balance sheet: Assets = Cash, Equity = Net Profit
+            const cash = net; 
             document.getElementById('bs-assets').textContent = `R ${cash.toFixed(2)}`;
             document.getElementById('bs-equity').textContent = `R ${cash.toFixed(2)}`;
             
@@ -551,7 +554,6 @@
             document.getElementById('emp-uif').textContent = `R ${totalUif.toFixed(2)}`;
             document.getElementById('emp-sdl').textContent = `R ${totalSdl.toFixed(2)}`;
 
-            // SBC Tax (Simplified Sliding Scale for demo)
             document.getElementById('tax-taxable').textContent = `R ${net.toFixed(2)}`;
             let tax = 0;
             if (net > 95000) tax += (Math.min(net, 365000) - 95000) * 0.07;
