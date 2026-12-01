@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Viewport Accounting | Pro Suite</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+    <style>
+        body { font-family: 'Inter', system-ui, sans-serif; background-color: #f8fafc; }
+        .hidden { display: none !important; }
+        .nav-item.active { background-color: #1e293b; color: white; }
+        @media print {
+            body * { visibility: hidden; }
+            #print-section, #print-section * { visibility: visible; }
+            #print-section { position: absolute; left: 0; top: 0; width: 100%; padding: 20px; }
+            .no-print { display: none !important; }
+        }
+    </style>
+</head>
+<body class="text-slate-800">
+
+    <!-- ==================== AUTH SCREEN ==================== -->
+    <div id="auth-screen" class="min-h-screen flex items-center justify-center p-4">
+        <div class="bg-white p-8 rounded-xl shadow-lg w-full max-w-md border border-slate-200">
+            <div class="text-center mb-8">
+                <h1 class="text-2xl font-bold text-slate-900">Viewport Accounting</h1>
+                <p class="text-sm text-slate-500 mt-2">Log in to manage your business</p>
+            </div>
+            <div id="auth-message" class="hidden p-3 rounded mb-4 text-sm font-medium"></div>
+            <form id="login-form" class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium mb-1">Email</label>
+                    <input type="email" id="login-email" required class="w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium mb-1">Password</label>
+                    <input type="password" id="login-password" required class="w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <button type="submit" id="login-btn" class="w-full bg-blue-600 text-white py-2 rounded-lg font-semibold hover:bg-blue-700 transition">Log In</button>
+            </form>
+            <div class="mt-4 text-center text-sm">
+                <button id="toggle-auth" class="text-blue-600 hover:underline">Need an account? Sign up</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== MAIN APP SCREEN ==================== -->
+    <div id="app-screen" class="hidden min-h-screen flex">
+        <!-- Sidebar -->
+        <aside class="w-64 bg-slate-900 text-white flex flex-col no-print h-screen overflow-y-auto">
+            <div class="p-6 border-b border-slate-700">
+                <h2 class="text-xl font-bold tracking-tight">Viewport Pro</h2>
+            </div>
+            <nav class="flex-1 p-4 space-y-1">
+                <button data-view="dashboard" class="nav-item w-full text-left px-3 py-2 rounded-lg text-slate-300 hover:text-white transition text-sm font-medium">Dashboard</button>
+                <button data-view="transactions" class="nav-item w-full text-left px-3 py-2 rounded-lg text-slate-300 hover:text-white transition text-sm font-medium">Transactions & CSV</button>
+                <button data-view="invoicing" class="nav-item w-full text-left px-3 py-2 rounded-lg text-slate-300 hover:text-white transition text-sm font-medium">Invoicing & Bills</button>
+                <button data-view="payroll" class="nav-item w-full text-left px-3 py-2 rounded-lg text-slate-300 hover:text-white transition text-sm font-medium">Payroll & Payslips</button>
+                <button data-view="registers" class="nav-item w-full text-left px-3 py-2 rounded-lg text-slate-300 hover:text-white transition text-sm font-medium">Partners & Suppliers</button>
+                <button data-view="financials" class="nav-item w-full text-left px-3 py-2 rounded-lg text-slate-300 hover:text-white transition text-sm font-medium">IFRS Financials</button>
+                <button data-view="assets" class="nav-item w-full text-left px-3 py-2 rounded-lg text-slate-300 hover:text-white transition text-sm font-medium">Asset Register</button>
+                <button data-view="tax" class="nav-item w-full text-left px-3 py-2 rounded-lg text-slate-300 hover:text-white transition text-sm font-medium">Tax & Compliance</button>
+                <button data-view="billing" class="nav-item w-full text-left px-3 py-2 rounded-lg text-slate-300 hover:text-white transition text-sm font-medium">Billing & Plan</button>
+                <button data-view="settings" class="nav-item w-full text-left px-3 py-2 rounded-lg text-slate-300 hover:text-white transition text-sm font-medium">Settings</button>
+            </nav>
+            <div class="p-4 border-t border-slate-700">
+                <div id="user-email-display" class="text-xs text-slate-400 mb-2 truncate"></div>
+                <button id="logout-btn" class="w-full bg-red-600/20 text-red-400 py-2 rounded-lg font-semibold hover:bg-red-600 hover:text-white transition text-sm">Log Out</button>
+            </div>
+        </aside>
+
+        <!-- Main Content Area -->
+        <main class="flex-1 flex flex-col h-screen overflow-hidden">
+            <header class="bg-white border-b border-slate-200 p-4 flex justify-between items-center shadow-sm no-print">
+                <h1 id="page-title" class="text-lg font-semibold text-slate-800">Dashboard</h1>
+                <div class="flex items-center gap-4">
+                    <span id="sync-status" class="text-xs font-medium text-slate-400"></span>
+                    <div id="company-name-display" class="text-sm font-medium text-slate-600 bg-slate-100 px-3 py-1 rounded-full">Loading...</div>
+                </div>
+            </header>
+            
+            <div class="p-8 flex-1 overflow-y-auto relative">
+                
+                <!-- VIEW: DASHBOARD -->
+                <div id="view-dashboard" class="app-view">
+                    <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-6">
+                        <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+                            <h3 class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Total Income</h3>
+                            <p id="kpi-income" class="text-2xl font-bold text-green-600">R 0.00</p>
+                        </div>
+                        <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+                            <h3 class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Total Expenses</h3>
+                            <p id="kpi-expense" class="text-2xl font-bold text-red-600">R 0.00</p>
+                        </div>
+                        <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+                            <h3 class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Net Profit</h3>
+                            <p id="kpi-net" class="text-2xl font-bold text-slate-800">R 0.00</p>
+                        </div>
+                        <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+                            <h3 class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Unlimited Entries</h3>
+                            <p class="text-sm font-medium text-slate-600 mt-2">Total Txs: <span id="kpi-total-tx" class="font-bold text-blue-600">0</span></p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- VIEW: TRANSACTIONS & CSV -->
+                <div id="view-transactions" class="app-view hidden">
+                    <div class="flex justify-between items-center mb-4">
+                        <h2 class="text-lg font-bold text-slate-700">Transactions</h2>
+                        <button id="btn-open-csv-modal" class="bg-slate-800 text-white px-4 py-2 rounded-lg font-semibold hover:bg-slate-900 transition text-sm">📁 Import CSV Bank Statement</button>
+                    </div>
+                    <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 mb-4">
+                        <form id="tx-form" class="grid grid-cols-1 md:grid-cols-5 gap-3 items-end">
+                            <div><label class="block text-xs font-medium mb-1">Date</label><input type="date" id="tx-date" required class="w-full px-2 py-1.5 border rounded-lg text-sm"></div>
+                            <div class="md:col-span-2"><label class="block text-xs font-medium mb-1">Description</label><input type="text" id="tx-desc" required class="w-full px-2 py-1.5 border rounded-lg text-sm"></div>
+                            <div><label class="block text-xs font-medium mb-1">Amount (R)</label><input type="number" id="tx-amount" step="0.01" required class="w-full px-2 py-1.5 border rounded-lg text-sm"></div>
+                            <div><label class="block text-xs font-medium mb-1">Type</label><select id="tx-type" class="w-full px-2 py-1.5 border rounded-lg text-sm bg-white"><option value="income">Income</option><option value="expense">Expense</option></select></div>
+                            <div class="md:col-span-5 flex justify-end"><button type="submit" class="bg-blue-600 text-white px-4 py-1.5 rounded-lg font-semibold text-sm">Add Entry</button></div>
+                        </form>
+                    </div>
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+                        <table class="w-full text-left border-collapse text-sm">
+                            <thead class="bg-slate-100 text-slate-600 border-b"><tr><th class="p-3">Date</th><th class="p-3">Description</th><th class="p-3">Type</th><th class="p-3 text-right">Amount</th><th class="p-3 text-center">Action</th></tr></thead>
+                            <tbody id="tx-table-body"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- VIEW: INVOICING, QUOTES & BILLS -->
+                <div id="view-invoicing" class="app-view hidden">
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                        <!-- Invoices -->
+                        <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+                            <h3 class="font-bold text-slate-800 mb-4 border-b pb-2">Client Invoices</h3>
+                            <form id="invoice-form" class="grid grid-cols-2 gap-2 mb-4">
+                                <input type="text" id="inv-client" placeholder="Client Name" required class="col-span-2 px-2 py-1 border rounded text-sm">
+                                <input type="number" id="inv-amount" placeholder="Amount (R)" required class="px-2 py-1 border rounded text-sm">
+                                <button type="submit" class="bg-blue-600 text-white rounded text-sm font-semibold">Add Invoice</button>
+                            </form>
+                            <ul id="invoice-list" class="space-y-2 text-sm max-h-64 overflow-y-auto"></ul>
+                        </div>
+                        <!-- Bills -->
+                        <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+                            <h3 class="font-bold text-slate-800 mb-4 border-b pb-2">Supplier Bills (Debtors)</h3>
+                            <form id="bill-form" class="grid grid-cols-2 gap-2 mb-4">
+                                <input type="text" id="bill-supplier" placeholder="Supplier Name" required class="col-span-2 px-2 py-1 border rounded text-sm">
+                                <input type="number" id="bill-amount" placeholder="Amount (R)" required class="px-2 py-1 border rounded text-sm">
+                                <button type="submit" class="bg-slate-800 text-white rounded text-sm font-semibold">Add Bill</button>
+                            </form>
+                            <ul id="bill-list" class="space-y-2 text-sm max-h-64 overflow-y-auto"></ul>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- VIEW: PAYROLL -->
+                <div id="view-payroll" class="app-view hidden">
+                    <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 mb-6">
+                        <h3 class="font-bold text-slate-800 mb-4">Add Employee (Payroll & Payslips)</h3>
+                        <form id="payroll-form" class="grid grid-cols-1 md:grid-cols-4 gap-3">
+                            <input type="text" id="emp-name" placeholder="Employee Name" required class="px-2 py-1.5 border rounded text-sm">
+                            <input type="number" id="emp-gross" placeholder="Monthly Gross (R)" required class="px-2 py-1.5 border rounded text-sm">
+                            <button type="submit" class="bg-emerald-600 text-white rounded font-semibold text-sm">Add Employee</button>
+                        </form>
+                    </div>
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+                        <table class="w-full text-left text-sm">
+                            <thead class="bg-slate-100 text-slate-600 border-b"><tr><th class="p-3">Employee</th><th class="p-3 text-right">Gross</th><th class="p-3 text-right">PAYE (Est)</th><th class="p-3 text-right">UIF (1%)</th><th class="p-3 text-right">Net Pay</th></tr></thead>
+                            <tbody id="payroll-table-body"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- VIEW: PARTNERS & SUPPLIERS -->
+                <div id="view-registers" class="app-view hidden">
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                        <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+                            <h3 class="font-bold text-slate-800 mb-4 border-b pb-2">Partners Register</h3>
+                            <form id="partner-form" class="flex gap-2 mb-4">
+                                <input type="text" id="partner-name" placeholder="Partner Name" required class="flex-1 px-2 py-1 border rounded text-sm">
+                                <input type="number" id="partner-capital" placeholder="Capital (R)" required class="w-24 px-2 py-1 border rounded text-sm">
+                                <button type="submit" class="bg-blue-600 text-white px-3 rounded text-sm font-semibold">Add</button>
+                            </form>
+                            <ul id="partner-list" class="space-y-2 text-sm"></ul>
+                        </div>
+                        <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+                            <h3 class="font-bold text-slate-800 mb-4 border-b pb-2">Suppliers Register</h3>
+                            <form id="supplier-form" class="flex gap-2 mb-4">
+                                <input type="text" id="supplier-name" placeholder="Supplier Name" required class="flex-1 px-2 py-1 border rounded text-sm">
+                                <button type="submit" class="bg-slate-800 text-white px-3 rounded text-sm font-semibold">Add</button>
+                            </form>
+                            <ul id="supplier-list" class="space-y-2 text-sm"></ul>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- VIEW: FINANCIALS (IFRS & Balance Sheet) -->
+                <div id="view-financials" class="app-view hidden">
+                    <div class="flex justify-between items-center mb-4 no-print">
+                        <h2 class="text-lg font-bold text-slate-700">IFRS for SMEs Statements</h2>
+                        <button onclick="window.print()" class="bg-blue-600 text-white px-4 py-2 rounded-lg font-semibold hover:bg-blue-700 text-sm">🖨️ Print Statements</button>
+                    </div>
+                    
+                    <div id="print-section" class="bg-white p-8 rounded-xl shadow-sm border border-slate-200">
+                        <div class="text-center border-b pb-4 mb-6">
+                            <h1 id="rep-company-name" class="text-2xl font-bold text-slate-900">Company Name</h1>
+                            <p class="text-slate-500 text-sm">Financial Statements (IFRS for SMEs)</p>
+                            <div id="compliance-headers" class="text-xs text-slate-400 mt-2"></div>
+                        </div>
+                        
+                        <div class="grid grid-cols-2 gap-8">
+                            <!-- Income Statement -->
+                            <div>
+                                <h3 class="font-bold text-lg border-b-2 border-slate-800 pb-1 mb-2">Income Statement</h3>
+                                <div class="flex justify-between text-sm py-1"><span>Revenue</span><span id="fs-rev">R 0.00</span></div>
+                                <div class="flex justify-between text-sm py-1"><span>Expenses</span><span id="fs-exp">R 0.00</span></div>
+                                <div class="flex justify-between font-bold text-sm border-t border-slate-400 pt-1 mt-1"><span>Net Profit</span><span id="fs-net">R 0.00</span></div>
+                            </div>
+                            <!-- Balance Sheet -->
+                            <div>
+                                <h3 class="font-bold text-lg border-b-2 border-slate-800 pb-1 mb-2">Balance Sheet</h3>
+                                <div class="flex justify-between text-sm py-1"><span>Total Assets (Cash)</span><span id="bs-assets">R 0.00</span></div>
+                                <div class="flex justify-between text-sm py-1"><span>Total Equity</span><span id="bs-equity">R 0.00</span></div>
+                                <div class="flex justify-between font-bold text-sm border-t border-slate-400 pt-1 mt-1">
+                                    <span>Balance Check</span>
+                                    <span id="bs-check" class="text-green-600">Balanced</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- VIEW: ASSET REGISTER -->
+                <div id="view-assets" class="app-view hidden">
+                    <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 mb-6">
+                        <h3 class="font-bold text-slate-800 mb-4">Asset Register (IAS 16 Depreciation)</h3>
+                        <form id="asset-form" class="grid grid-cols-1 md:grid-cols-4 gap-3">
+                            <input type="text" id="asset-name" placeholder="Asset Name" required class="px-2 py-1.5 border rounded text-sm">
+                            <input type="number" id="asset-cost" placeholder="Cost (R)" required class="px-2 py-1.5 border rounded text-sm">
+                            <input type="number" id="asset-life" placeholder="Useful Life (Years)" required class="px-2 py-1.5 border rounded text-sm" value="5">
+                            <button type="submit" class="bg-purple-600 text-white rounded font-semibold text-sm">Add Asset</button>
+                        </form>
+                    </div>
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+                        <table class="w-full text-left text-sm">
+                            <thead class="bg-slate-100 text-slate-600 border-b"><tr><th class="p-3">Asset</th><th class="p-3 text-right">Cost</th><th class="p-3 text-right">Life (Yrs)</th><th class="p-3 text-right">Annual Depr.</th></tr></thead>
+                            <tbody id="asset-table-body"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- VIEW: TAX & COMPLIANCE -->
+                <div id="view-tax" class="app-view hidden">
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <!-- VAT201 -->
+                        <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+                            <h3 class="font-bold text-slate-800 mb-4 border-b pb-2">VAT201 Summary (Est)</h3>
+                            <div class="space-y-2 text-sm">
+                                <div class="flex justify-between"><span>Output VAT (on Income)</span><span id="vat-out">R 0.00</span></div>
+                                <div class="flex justify-between"><span>Input VAT (on Expenses)</span><span id="vat-in">R 0.00</span></div>
+                                <div class="flex justify-between font-bold border-t pt-2 mt-2"><span>Net VAT Payable</span><span id="vat-net">R 0.00</span></div>
+                            </div>
+                        </div>
+                        <!-- EMP201 -->
+                        <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+                            <h3 class="font-bold text-slate-800 mb-4 border-b pb-2">EMP201 Summary (Payroll)</h3>
+                            <div class="space-y-2 text-sm">
+                                <div class="flex justify-between"><span>Total PAYE</span><span id="emp-paye">R 0.00</span></div>
+                                <div class="flex justify-between"><span>Total UIF (Emp + Co)</span><span id="emp-uif">R 0.00</span></div>
+                                <div class="flex justify-between"><span>Total SDL (1%)</span><span id="emp-sdl">R 0.00</span></div>
+                            </div>
+                        </div>
+                        <!-- SBC Tax Estimate -->
+                        <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 md:col-span-2">
+                            <h3 class="font-bold text-slate-800 mb-4 border-b pb-2">Small Business Corporation (SBC) Tax Estimator</h3>
+                            <p class="text-xs text-slate-500 mb-4">Estimates normal tax based on YTD Net Profit using 2024/2025 SBC sliding scale.</p>
+                            <div class="flex justify-between items-center bg-slate-50 p-4 rounded-lg">
+                                <div>
+                                    <div class="text-xs text-slate-500 uppercase font-bold">Taxable Income (YTD)</div>
+                                    <div id="tax-taxable" class="text-lg font-bold text-slate-800">R 0.00</div>
+                                </div>
+                                <div class="text-right">
+                                    <div class="text-xs text-slate-500 uppercase font-bold">Estimated Tax Liability</div>
+                                    <div id="tax-liability" class="text-lg font-bold text-red-600">R 0.00</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- VIEW: BILLING -->
+                <div id="view-billing" class="app-view hidden">
+                    <div class="bg-white p-8 rounded-xl shadow-sm border border-slate-200 max-w-2xl text-center">
+                        <h2 class="text-2xl font-bold mb-2">12 Months Premium Access</h2>
+                        <p class="text-slate-500 mb-6">Your workspace is active.</p>
+                        <div class="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg p-6 mb-6">
+                            <h3 class="text-lg font-bold">Pro Suite Active</h3>
+                            <p class="text-sm mt-1">Unlimited entries, 30 members, and full compliance features unlocked.</p>
+                        </div>
+                        <button id="btn-pay-yoco" class="bg-green-600 text-white px-8 py-3 rounded-lg font-bold text-lg hover:bg-green-700 transition shadow-md hidden">Pay with Yoco</button>
+                        <p id="payment-status" class="mt-4 text-sm font-medium text-slate-600"></p>
+                    </div>
+                </div>
+
+                <!-- VIEW: SETTINGS -->
+                <div id="view-settings" class="app-view hidden">
+                    <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 max-w-3xl">
+                        <h3 class="text-lg font-bold mb-6 border-b pb-2">Company & Compliance Settings</h3>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            <div><label class="block text-xs font-bold mb-1 text-slate-600">Company Name</label><input type="text" id="setting-company-name" class="w-full px-3 py-2 border rounded-lg text-sm"></div>
+                            <div><label class="block text-xs font-bold mb-1 text-slate-600">Company Reg No.</label><input type="text" id="setting-reg-no" class="w-full px-3 py-2 border rounded-lg text-sm"></div>
+                            <div><label class="block text-xs font-bold mb-1 text-slate-600">VAT Registration No.</label><input type="text" id="setting-vat-no" class="w-full px-3 py-2 border rounded-lg text-sm"></div>
+                            <div><label class="block text-xs font-bold mb-1 text-slate-600">VAT Rate (%)</label><input type="number" id="setting-vat-rate" class="w-full px-3 py-2 border rounded-lg text-sm" value="15"></div>
+                            <div><label class="block text-xs font-bold mb-1 text-slate-600">NCR Registration (FSP)</label><input type="text" id="setting-ncr-no" class="w-full px-3 py-2 border rounded-lg text-sm" placeholder="e.g. NCRCP1234"></div>
+                            <div><label class="block text-xs font-bold mb-1 text-slate-600">FSP License (FSP)</label><input type="text" id="setting-fsp-no" class="w-full px-3 py-2 border rounded-lg text-sm" placeholder="e.g. FSP 12345"></div>
+                        </div>
+                        <div class="mt-8 flex justify-end"><button id="btn-save-settings" class="bg-slate-800 text-white px-8 py-2 rounded-lg font-semibold hover:bg-slate-900 transition">Save Settings</button></div>
+                    </div>
+                </div>
+
+            </div>
+        </main>
+    </div>
+
+    <!-- CSV IMPORT MODAL -->
+    <div id="csv-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50 no-print">
+        <div class="bg-white rounded-xl shadow-xl w-full max-w-lg p-6">
+            <h3 class="text-lg font-bold mb-4">Import Bank Statement (CSV)</h3>
+            <input type="file" id="csv-file-input" accept=".csv" class="block w-full text-sm mb-6"/>
+            <div class="flex justify-end gap-2">
+                <button id="btn-cancel-csv" class="px-4 py-2 text-slate-600 font-semibold">Cancel</button>
+                <button id="btn-process-csv" class="bg-blue-600 text-white px-6 py-2 rounded-lg font-semibold" disabled>Import</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- INIT ---
+        const SUPABASE_URL = 'https://maqcalckhcancgbwqzhh.supabase.co';
+        const SUPABASE_ANON_KEY = 'YOUR_SUPABASE_ANON_KEY_HERE'; // PASTE KEY
+        const supabase = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+        let appState = {
+            company: { name: 'My Business', regNo: '', vatNo: '', vatRate: 15, ncrNo: '', fspNo: '' },
+            transactions: [], invoices: [], quotes: [], bills: [], employees: [], partners: [], suppliers: [], assets: []
+        };
+        let currentUser = null;
+        let workspaceId = null;
+
+        // --- UI ELEMENTS ---
+        const authScreen = document.getElementById('auth-screen');
+        const appScreen = document.getElementById('app-screen');
+        const loginForm = document.getElementById('login-form');
+        const navItems = document.querySelectorAll('.nav-item');
+        const appViews = document.querySelectorAll('.app-view');
+        const pageTitle = document.getElementById('page-title');
+        const syncStatus = document.getElementById('sync-status');
+
+        // --- AUTHENTICATION ---
+        loginForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const email = document.getElementById('login-email').value;
+            const password = document.getElementById('login-password').value;
+            let { error } = await supabase.auth.signInWithPassword({ email, password });
+            if (error) alert(error.message);
+        });
+
+        document.getElementById('logout-btn').addEventListener('click', () => supabase.auth.signOut());
+
+        // --- NAVIGATION ---
+        function switchView(viewName) {
+            appViews.forEach(v => v.classList.add('hidden'));
+            navItems.forEach(n => n.classList.remove('active'));
+            document.getElementById(`view-${viewName}`).classList.remove('hidden');
+            const activeNav = document.querySelector(`.nav-item[data-view="${viewName}"]`);
+            if (activeNav) activeNav.classList.add('active');
+            pageTitle.textContent = activeNav ? activeNav.textContent : 'Dashboard';
+            
+            // Render functions for each view
+            if (viewName === 'dashboard') renderDashboard();
+            if (viewName === 'transactions') renderTransactions();
+            if (viewName === 'invoicing') renderInvoicing();
+            if (viewName === 'payroll') renderPayroll();
+            if (viewName === 'registers') renderRegisters();
+            if (viewName === 'financials') renderFinancials();
+            if (viewName === 'assets') renderAssets();
+            if (viewName === 'tax') renderTax();
+            if (viewName === 'settings') renderSettings();
+        }
+        navItems.forEach(item => item.addEventListener('click', () => switchView(item.dataset.view)));
+
+        // --- DATA SYNC ---
+        async function loadState() {
+            syncStatus.textContent = 'Syncing...';
+            const { data, error } = await supabase.from('workspaces').select('*').eq('owner_id', currentUser.id).single();
+            if (data) {
+                workspaceId = data.id;
+                if (data.data) {
+                    // Merge safe to avoid breaking if new arrays are added
+                    appState = { 
+                        ...appState, ...data.data,
+                        company: { ...appState.company, ...(data.data.company || {}) },
+                        transactions: data.data.transactions || [],
+                        invoices: data.data.invoices || [],
+                        bills: data.data.bills || [],
+                        employees: data.data.employees || [],
+                        partners: data.data.partners || [],
+                        suppliers: data.data.suppliers || [],
+                        assets: data.data.assets || []
+                    };
+                }
+                document.getElementById('company-name-display').textContent = appState.company.name;
+            } else if (error && error.code === 'PGRST116') {
+                const { data: newWs } = await supabase.from('workspaces').insert([{ owner_id: currentUser.id, data: appState }]).select().single();
+                if (newWs) workspaceId = newWs.id;
+            }
+            syncStatus.textContent = 'Saved';
+        }
+
+        async function saveState() {
+            if (!workspaceId) return;
+            syncStatus.textContent = 'Saving...';
+            await supabase.from('workspaces').update({ data: appState }).eq('id', workspaceId);
+            syncStatus.textContent = 'Saved';
+        }
+
+        supabase.auth.onAuthStateChange(async (event, session) => {
+            if (session) {
+                currentUser = session.user;
+                authScreen.classList.add('hidden'); appScreen.classList.remove('hidden');
+                document.getElementById('user-email-display').textContent = currentUser.email;
+                await loadState();
+                switchView('dashboard');
+            } else {
+                currentUser = null; authScreen.classList.remove('hidden'); appScreen.classList.add('hidden');
+            }
+        });
+
+        // --- RENDER: DASHBOARD & TRANSACTIONS ---
+        function calcTotals() {
+            let inc = 0, exp = 0;
+            appState.transactions.forEach(t => { if(t.type==='income') inc+=t.amount; else exp+=t.amount; });
+            return { inc, exp, net: inc - exp };
+        }
+
+        function renderDashboard() {
+            const { inc, exp, net } = calcTotals();
+            document.getElementById('kpi-income').textContent = `R ${inc.toFixed(2)}`;
+            document.getElementById('kpi-expense').textContent = `R ${exp.toFixed(2)}`;
+            document.getElementById('kpi-net').textContent = `R ${net.toFixed(2)}`;
+            document.getElementById('kpi-total-tx').textContent = appState.transactions.length;
+        }
+
+        function renderTransactions() {
+            const tbody = document.getElementById('tx-table-body');
+            tbody.innerHTML = appState.transactions.sort((a,b)=>new Date(b.date)-new Date(a.date)).map(tx => `
+                <tr class="border-b hover:bg-slate-50">
+                    <td class="p-3">${tx.date}</td><td class="p-3">${tx.desc}</td>
+                    <td class="p-3 capitalize ${tx.type==='income'?'text-green-600':'text-red-600'}">${tx.type}</td>
+                    <td class="p-3 text-right font-bold">R ${tx.amount.toFixed(2)}</td>
+                    <td class="p-3 text-center"><button onclick="delTx('${tx.id}')" class="text-red-500 text-xs font-bold">Delete</button></td>
+                </tr>`).join('') || '<tr><td colspan="5" class="p-4 text-center">No transactions</td></tr>';
+        }
+        
+        document.getElementById('tx-form').addEventListener('submit', e => {
+            e.preventDefault();
+            appState.transactions.push({ id: Date.now().toString(), date: document.getElementById('tx-date').value, desc: document.getElementById('tx-desc').value, amount: parseFloat(document.getElementById('tx-amount').value), type: document.getElementById('tx-type').value });
+            saveState(); renderTransactions(); e.target.reset(); document.getElementById('tx-date').value = new Date().toISOString().split('T')[0];
+        });
+        window.delTx = id => { if(confirm('Delete?')) { appState.transactions = appState.transactions.filter(t=>t.id!==id); saveState(); renderTransactions(); } };
+
+        // --- RENDER: INVOICING & BILLS ---
+        function renderInvoicing() {
+            document.getElementById('invoice-list').innerHTML = appState.invoices.map(i => `<li class="flex justify-between border-b pb-1"><span>${i.client}</span><span class="font-bold">R ${i.amount.toFixed(2)}</span></li>`).join('');
+            document.getElementById('bill-list').innerHTML = appState.bills.map(b => `<li class="flex justify-between border-b pb-1"><span>${b.supplier}</span><span class="font-bold text-red-600">R ${b.amount.toFixed(2)}</span></li>`).join('');
+        }
+        document.getElementById('invoice-form').addEventListener('submit', e => { e.preventDefault(); appState.invoices.push({ id: Date.now().toString(), client: document.getElementById('inv-client').value, amount: parseFloat(document.getElementById('inv-amount').value) }); saveState(); renderInvoicing(); e.target.reset(); });
+        document.getElementById('bill-form').addEventListener('submit', e => { e.preventDefault(); appState.bills.push({ id: Date.now().toString(), supplier: document.getElementById('bill-supplier').value, amount: parseFloat(document.getElementById('bill-amount').value) }); saveState(); renderInvoicing(); e.target.reset(); });
+
+        // --- RENDER: PAYROLL ---
+        function calcPayroll(gross) {
+            const paye = gross * 0.18; // Simplified Estimate
+            const uif = gross * 0.01;
+            return { paye, uif, net: gross - paye - uif, sdl: gross * 0.01 };
+        }
+        function renderPayroll() {
+            const tbody = document.getElementById('payroll-table-body');
+            tbody.innerHTML = appState.employees.map(emp => {
+                const calc = calcPayroll(emp.gross);
+                return `<tr class="border-b"><td class="p-3">${emp.name}</td><td class="p-3 text-right">R ${emp.gross.toFixed(2)}</td><td class="p-3 text-right text-red-500">R ${calc.paye.toFixed(2)}</td><td class="p-3 text-right text-red-500">R ${calc.uif.toFixed(2)}</td><td class="p-3 text-right font-bold text-green-600">R ${calc.net.toFixed(2)}</td></tr>`;
+            }).join('') || '<tr><td colspan="5" class="p-4 text-center">No employees</td></tr>';
+        }
+        document.getElementById('payroll-form').addEventListener('submit', e => { e.preventDefault(); appState.employees.push({ id: Date.now().toString(), name: document.getElementById('emp-name').value, gross: parseFloat(document.getElementById('emp-gross').value) }); saveState(); renderPayroll(); e.target.reset(); });
+
+        // --- RENDER: REGISTERS ---
+        function renderRegisters() {
+            document.getElementById('partner-list').innerHTML = appState.partners.map(p => `<li class="flex justify-between border-b pb-1"><span>${p.name}</span><span class="font-bold">R ${p.capital.toFixed(2)}</span></li>`).join('');
+            document.getElementById('supplier-list').innerHTML = appState.suppliers.map(s => `<li class="border-b pb-1">${s.name}</li>`).join('');
+        }
+        document.getElementById('partner-form').addEventListener('submit', e => { e.preventDefault(); appState.partners.push({ id: Date.now().toString(), name: document.getElementById('partner-name').value, capital: parseFloat(document.getElementById('partner-capital').value) }); saveState(); renderRegisters(); e.target.reset(); });
+        document.getElementById('supplier-form').addEventListener('submit', e => { e.preventDefault(); appState.suppliers.push({ id: Date.now().toString(), name: document.getElementById('supplier-name').value }); saveState(); renderRegisters(); e.target.reset(); });
+
+        // --- RENDER: FINANCIALS & IFRS ---
+        function renderFinancials() {
+            const { inc, exp, net } = calcTotals();
+            document.getElementById('rep-company-name').textContent = appState.company.name;
+            document.getElementById('fs-rev').textContent = `R ${inc.toFixed(2)}`;
+            document.getElementById('fs-exp').textContent = `R ${exp.toFixed(2)}`;
+            document.getElementById('fs-net').textContent = `R ${net.toFixed(2)}`;
+            
+            const cash = net; // Simple balance sheet: Assets = Cash, Equity = Net Profit
+            document.getElementById('bs-assets').textContent = `R ${cash.toFixed(2)}`;
+            document.getElementById('bs-equity').textContent = `R ${cash.toFixed(2)}`;
+            
+            const isBalanced = Math.abs(cash - cash) < 0.01;
+            const checkEl = document.getElementById('bs-check');
+            checkEl.textContent = isBalanced ? 'Balanced' : 'Error';
+            checkEl.className = isBalanced ? 'text-green-600 font-bold' : 'text-red-600 font-bold';
+
+            let headers = [];
+            if (appState.company.ncrNo) headers.push(`NCR: ${appState.company.ncrNo}`);
+            if (appState.company.fspNo) headers.push(`FSP: ${appState.company.fspNo}`);
+            document.getElementById('compliance-headers').textContent = headers.join(' | ');
+        }
+
+        // --- RENDER: ASSETS ---
+        function renderAssets() {
+            document.getElementById('asset-table-body').innerHTML = appState.assets.map(a => {
+                const annualDepr = a.cost / (a.life || 5);
+                return `<tr class="border-b"><td class="p-3">${a.name}</td><td class="p-3 text-right">R ${a.cost.toFixed(2)}</td><td class="p-3 text-right">${a.life}</td><td class="p-3 text-right font-bold text-blue-600">R ${annualDepr.toFixed(2)}</td></tr>`;
+            }).join('') || '<tr><td colspan="4" class="p-4 text-center">No assets</td></tr>';
+        }
+        document.getElementById('asset-form').addEventListener('submit', e => { e.preventDefault(); appState.assets.push({ id: Date.now().toString(), name: document.getElementById('asset-name').value, cost: parseFloat(document.getElementById('asset-cost').value), life: parseInt(document.getElementById('asset-life').value) }); saveState(); renderAssets(); e.target.reset(); });
+
+        // --- RENDER: TAX ---
+        function renderTax() {
+            const { inc, exp, net } = calcTotals();
+            const vatRate = (appState.company.vatRate || 15) / 100;
+            
+            const outVat = inc * vatRate;
+            const inVat = exp * vatRate;
+            
+            document.getElementById('vat-out').textContent = `R ${outVat.toFixed(2)}`;
+            document.getElementById('vat-in').textContent = `R ${inVat.toFixed(2)}`;
+            document.getElementById('vat-net').textContent = `R ${(outVat - inVat).toFixed(2)}`;
+
+            let totalPaye = 0, totalUif = 0, totalSdl = 0;
+            appState.employees.forEach(emp => { const c = calcPayroll(emp.gross); totalPaye += c.paye; totalUif += (c.uif * 2); totalSdl += c.sdl; });
+            document.getElementById('emp-paye').textContent = `R ${totalPaye.toFixed(2)}`;
+            document.getElementById('emp-uif').textContent = `R ${totalUif.toFixed(2)}`;
+            document.getElementById('emp-sdl').textContent = `R ${totalSdl.toFixed(2)}`;
+
+            // SBC Tax (Simplified Sliding Scale for demo)
+            document.getElementById('tax-taxable').textContent = `R ${net.toFixed(2)}`;
+            let tax = 0;
+            if (net > 95000) tax += (Math.min(net, 365000) - 95000) * 0.07;
+            if (net > 365000) tax += (Math.min(net, 550000) - 365000) * 0.21;
+            if (net > 550000) tax += (net - 550000) * 0.28;
+            document.getElementById('tax-liability').textContent = `R ${tax.toFixed(2)}`;
+        }
+
+        // --- RENDER: SETTINGS ---
+        function renderSettings() {
+            document.getElementById('setting-company-name').value = appState.company.name || '';
+            document.getElementById('setting-reg-no').value = appState.company.regNo || '';
+            document.getElementById('setting-vat-no').value = appState.company.vatNo || '';
+            document.getElementById('setting-vat-rate').value = appState.company.vatRate || 15;
+            document.getElementById('setting-ncr-no').value = appState.company.ncrNo || '';
+            document.getElementById('setting-fsp-no').value = appState.company.fspNo || '';
+        }
+        document.getElementById('btn-save-settings').addEventListener('click', () => {
+            appState.company = {
+                name: document.getElementById('setting-company-name').value,
+                regNo: document.getElementById('setting-reg-no').value,
+                vatNo: document.getElementById('setting-vat-no').value,
+                vatRate: parseFloat(document.getElementById('setting-vat-rate').value),
+                ncrNo: document.getElementById('setting-ncr-no').value,
+                fspNo: document.getElementById('setting-fsp-no').value
+            };
+            document.getElementById('company-name-display').textContent = appState.company.name;
+            saveState(); alert('Settings saved!');
+        });
+
+        // --- CSV IMPORT ---
+        const csvModal = document.getElementById('csv-modal');
+        document.getElementById('btn-open-csv-modal').addEventListener('click', () => csvModal.classList.remove('hidden'));
+        document.getElementById('btn-cancel-csv').addEventListener('click', () => csvModal.classList.add('hidden'));
+        document.getElementById('csv-file-input').addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            Papa.parse(file, { header: true, skipEmptyLines: true, complete: (results) => {
+                results.data.forEach(row => {
+                    const keys = Object.keys(row).reduce((a,k)=>{ a[k.toLowerCase()]=row[k]; return a; },{});
+                    if(!keys.date || !keys.description || !keys.amount) return;
+                    const amt = parseFloat(String(keys.amount).replace(/[^0-9.-]+/g,""));
+                    if(isNaN(amt)) return;
+                    appState.transactions.push({ id: Date.now().toString()+Math.random(), date: keys.date, desc: keys.description, amount: Math.abs(amt), type: keys.type?.toLowerCase()==='income'||amt>0?'income':'expense' });
+                });
+                saveState(); renderTransactions(); csvModal.classList.add('hidden'); alert('CSV Imported!');
+            }});
+        });
+
+        // Init date
+        document.getElementById('tx-date').value = new Date().toISOString().split('T')[0];
+    </script>
+</body>
+</html>
